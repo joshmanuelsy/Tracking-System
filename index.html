@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request Tracking System</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .pending-container { padding: 0 32px 28px; }
+        .pending-request-card:nth-child(1) { animation-delay: 0.05s; }
+        .pending-request-card:nth-child(2) { animation-delay: 0.1s; }
+        .pending-request-card:nth-child(3) { animation-delay: 0.15s; }
+        .pending-request-card:nth-child(n+4) { animation-delay: 0.2s; }
+        .header-left { display: flex; flex-direction: column; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <div class="header-left">
+            <h1><i class="fas fa-boxes-stacked"></i> Request Tracking System</h1>
+        </div>
+    </header>
+
+    <!-- Stats Panel -->
+    <div class="stats-panel" id="statsPanel">
+        <div class="stat-card stat-teal">
+            <i class="fas fa-file-alt"></i>
+            <div><h3>Total Requests</h3><p id="statTotal">—</p></div>
+        </div>
+        <div class="stat-card stat-amber">
+            <i class="fas fa-clock"></i>
+            <div><h3>Pending</h3><p id="statPending">—</p></div>
+        </div>
+        <div class="stat-card stat-emerald">
+            <i class="fas fa-check-circle"></i>
+            <div><h3>Received</h3><p id="statReceived">—</p></div>
+        </div>
+    </div>
+
+    <!-- Main Menu -->
+    <div class="main-menu">
+        <div class="menu-card" id="sendCard">
+            <div class="card-top-bar bar-teal"></div>
+            <div class="card-icon icon-teal"><i class="fas fa-file-circle-plus"></i></div>
+            <h2>Create Request</h2>
+            <p>Submit new testing and analysis requests for Microbiological, Chemical, or Metrology services with full documentation.</p>
+            <button class="btn btn-send" onclick="openSend()">
+                <i class="fas fa-plus-circle"></i> New Request
+            </button>
+        </div>
+
+        <div class="menu-card" id="receiveCard">
+            <div class="card-top-bar bar-amber"></div>
+            <div class="card-icon icon-amber"><i class="fas fa-calendar-check"></i></div>
+            <h2>Receive Request</h2>
+            <p>Record arrivals, mark requests as received, and manage incoming document attachments and file references.</p>
+            <button class="btn btn-receive" onclick="openUpdate()">
+                <i class="fas fa-calendar-check"></i> Receive Request
+            </button>
+        </div>
+
+        <div class="menu-card" id="historyCard">
+            <div class="card-top-bar bar-purple"></div>
+            <div class="card-icon icon-purple"><i class="fas fa-file-contract"></i></div>
+            <h2>History</h2>
+            <p>View all requests and activities with full status tracking, search, filtering, and detailed record management.</p>
+            <button class="btn btn-history" onclick="openHistory()">
+                <i class="fas fa-list-ul"></i> View History
+            </button>
+        </div>
+    </div>
+
+    <!-- Pending Requests Section -->
+    <div id="pendingSection" class="pending-container" style="display:none;">
+        <div class="pending-header">
+            <h2><i class="fas fa-hourglass-half"></i>&nbsp; Pending Requests</h2>
+            <button class="btn btn-secondary" onclick="refreshPendingRequests()" style="width:auto; padding:8px 16px; font-size:0.8rem;">
+                <i class="fas fa-rotate-right"></i> Refresh
+            </button>
+        </div>
+        <div class="pending-requests-grid" id="pendingRequestsGrid"></div>
+    </div>
+
+    <!-- Details Modal -->
+    <div id="detailsModal" class="modal" onclick="closeDetailsModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2><i class="fas fa-file-lines"></i> Request Details</h2>
+                <button class="modal-close-btn" onclick="closeDetailsModal()"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let allRequests = [];
+    let selectedRequest = null;
+
+    async function loadStats() {
+        try {
+            const history = await window.electronAPI.getHistory();
+            const requests = history.filter(e => e.type === 'request');
+            const pending = requests.filter(r => r.status === 'Pending' || r.status === 'In Review');
+            const received = requests.filter(r => r.status === 'Received');
+            const totalAmt = requests.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+            document.getElementById('statTotal').textContent = requests.length;
+            document.getElementById('statPending').textContent = pending.length;
+            document.getElementById('statReceived').textContent = received.length;
+            document.getElementById('statAmount').textContent = '₱' + totalAmt.toLocaleString('en-PH', {minimumFractionDigits:2, maximumFractionDigits:2});
+        } catch(e) { console.warn('Stats error', e); }
+    }
+
+    async function loadPendingRequests() {
+        try {
+            const history = await window.electronAPI.getHistory();
+            allRequests = history.filter(e => e.type === 'request') || [];
+            const pending = allRequests.filter(r => r.status === 'Pending');
+            document.getElementById('pendingSection').style.display = 'block';
+            if (pending.length > 0) {
+                displayPendingRequests(pending);
+            } else {
+                document.getElementById('pendingRequestsGrid').innerHTML = `
+                    <div class="no-pending">
+                        <i class="fas fa-inbox"></i>
+                        <h3>No Pending Requests</h3>
+                        <p>All requests have been received or processed.</p>
+                    </div>`;
+            }
+        } catch(e) { console.error('Load error', e); }
+    }
+
+    function displayPendingRequests(requests) {
+        const grid = document.getElementById('pendingRequestsGrid');
+        grid.innerHTML = requests.map(req => {
+            const date = req.date ? new Date(req.date).toLocaleDateString('en-PH') : new Date(req.timestamp).toLocaleDateString('en-PH');
+            const tc = req.requestType === 'PR' ? 'type-pr' : 'type-rfs';
+            return `
+            <div class="pending-request-card" onclick="showRequestDetails(${req.id})">
+                <span class="request-type ${tc}">${req.requestType || 'REQ'}</span>
+                <div class="request-name">${req.trackingNumber || 'N/A'}</div>
+                <div class="request-date"><i class="fas fa-user"></i>${req.requestedBy || 'Unknown'}</div>
+                <div class="request-date"><i class="fas fa-calendar-days"></i>${date}</div>
+                ${req.amount ? `<div class="request-date"><i class="fas fa-peso-sign"></i>₱${parseFloat(req.amount).toLocaleString()}</div>` : ''}
+                <span class="request-status status-pending"><i class="fas fa-clock"></i> Pending</span>
+                ${req.attachments?.length ? `<div class="request-date" style="color:var(--teal);"><i class="fas fa-paperclip"></i>${req.attachments.length} attachment(s)</div>` : ''}
+            </div>`;
+        }).join('');
+    }
+
+    function showRequestDetails(id) {
+        const req = allRequests.find(r => r.id === id);
+        if (!req) return;
+        selectedRequest = req;
+        const files = req.attachments || [];
+        let date = 'N/A';
+        try { date = new Date(req.timestamp || req.date).toLocaleDateString('en-PH', {year:'numeric',month:'long',day:'numeric'}); } catch(e){}
+
+        let html = `
+        <div class="detail-section">
+            <h3><i class="fas fa-info-circle"></i>Request Information</h3>
+            <div class="detail-row"><span class="detail-label">Tracking #</span><span class="detail-value" style="font-family:var(--mono);color:var(--teal);">${req.trackingNumber||'N/A'}</span></div>
+            <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">${req.requestType||'N/A'}</span></div>
+            <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value"><span class="status-badge status-pending">Pending</span></span></div>
+            <div class="detail-row"><span class="detail-label">Date</span><span class="detail-value">${date}</span></div>
+        </div>
+        <div class="detail-section">
+            <h3><i class="fas fa-user"></i>Requester Details</h3>
+            <div class="detail-row"><span class="detail-label">Requested By</span><span class="detail-value">${req.requestedBy||'N/A'}</span></div>
+            <div class="detail-row"><span class="detail-label">Amount</span><span class="detail-value amount-display">₱${req.amount?parseFloat(req.amount).toFixed(2):'0.00'}</span></div>
+            <div class="detail-row"><span class="detail-label">Fund Source</span><span class="detail-value">${req.fundSource||'N/A'}</span></div>
+        </div>
+        <div class="detail-section">
+            <h3><i class="fas fa-align-left"></i>Details</h3>
+            <div class="detail-value" style="background:var(--bg4);padding:12px;border-radius:8px;white-space:pre-wrap;font-size:0.88rem;">${req.requestDetails||req.details||'No details provided'}</div>
+        </div>`;
+
+        if (req.remarks && req.remarks !== 'None') {
+            html += `<div class="detail-section"><h3><i class="fas fa-comment-dots"></i>Remarks</h3><div class="detail-value">${req.remarks}</div></div>`;
+        }
+        if (req.transportationVehicle) {
+            html += `<div class="detail-section">
+                <h3><i class="fas fa-car-side"></i>Transportation</h3>
+                <div class="detail-row"><span class="detail-label">Vehicle</span><span class="detail-value">${req.transportationVehicle}</span></div>
+                <div class="detail-row"><span class="detail-label">Date Rode</span><span class="detail-value">${req.transportationDate?new Date(req.transportationDate).toLocaleString('en-PH'):'N/A'}</span></div>
+            </div>`;
+        }
+        if (files.length > 0) {
+            html += `<div class="detail-section"><h3><i class="fas fa-paperclip"></i>Attachments (${files.length})</h3><div class="attachments-grid">`;
+            files.forEach((f,i) => {
+                const ext = (f.name||'').split('.').pop().toLowerCase();
+                const icon = ['jpg','jpeg','png','gif','bmp'].includes(ext) ? 'fa-image' : 'fa-file';
+                html += `<div class="attachment-item" onclick="handleFileAction(${i})">
+                    <div class="attachment-icon"><i class="fas ${icon}"></i></div>
+                    <div class="attachment-name">${f.name||'File'}</div></div>`;
+            });
+            html += `</div></div>`;
+        }
+        document.getElementById('modalBody').innerHTML = html;
+        document.getElementById('detailsModal').classList.add('active');
+    }
+
+    async function handleFileAction(i) {
+        if (!selectedRequest) return;
+        const f = (selectedRequest.attachments||[])[i];
+        if (f?.path) { try { await window.electronAPI.openFile(f.path); } catch(e) { alert('Unable to open file.'); } }
+    }
+
+    function closeDetailsModal(e) {
+        if (e && e.target.id !== 'detailsModal') return;
+        document.getElementById('detailsModal').classList.remove('active');
+        selectedRequest = null;
+    }
+
+    function refreshPendingRequests() { loadPendingRequests(); loadStats(); }
+
+    function openSend() { window.electronAPI.openSendWindow().catch(e => alert('Failed to open window.')); }
+    function openUpdate() { window.electronAPI.openUpdateWindow().catch(e => alert('Failed to open window.')); }
+    function openHistory() { window.electronAPI.openHistoryWindow().catch(e => alert('Failed to open window.')); }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        loadStats();
+        loadPendingRequests();
+    });
+
+    if (window.electronAPI?.onHistoryUpdated) {
+        window.electronAPI.onHistoryUpdated(() => { loadStats(); loadPendingRequests(); });
+    }
+</script>
+</body>
+</html>

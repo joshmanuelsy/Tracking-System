@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Create Request — Tracking System</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .row { display:flex; gap:18px; margin-bottom:22px; }
+        .row .form-group { flex:1; margin-bottom:0; }
+        .attached-files { margin-top:10px; display:flex; flex-direction:column; gap:6px; }
+        .file-item-row {
+            display:flex; justify-content:space-between; align-items:center;
+            padding:9px 12px; background:var(--bg4); border-radius:8px;
+            border:1px solid var(--border); font-size:0.85rem; color:var(--text2);
+        }
+        .file-item-row:hover { border-color:var(--border2); }
+        .btn-rm { background:rgba(244,63,94,0.15); color:var(--rose); border:none; border-radius:6px; padding:4px 9px; cursor:pointer; font-size:0.8rem; }
+        .btn-rm:hover { background:rgba(244,63,94,0.3); }
+        select.form-control { cursor:pointer; }
+        .form-group:nth-child(1){animation-delay:0.05s}
+        .form-group:nth-child(2){animation-delay:0.1s}
+        .form-group:nth-child(3){animation-delay:0.15s}
+        .form-group:nth-child(4){animation-delay:0.2s}
+        .form-group:nth-child(5){animation-delay:0.25s}
+        .form-group:nth-child(6){animation-delay:0.3s}
+        .form-group:nth-child(n+7){animation-delay:0.35s}
+        .page-header { padding:24px 32px; border-bottom:1px solid var(--border); background:linear-gradient(135deg,rgba(15,212,180,.06),rgba(56,189,248,.03)); position:relative; }
+        .page-header::after { content:''; position:absolute; bottom:0; left:32px; right:32px; height:1px; background:linear-gradient(90deg,transparent,var(--teal),transparent); opacity:.3; }
+        .page-header h1 { font-size:1.4rem; font-weight:800; color:var(--text); display:flex; align-items:center; gap:10px; }
+        .page-header h1 i { color:var(--teal); }
+        .page-header p { color:var(--text2); font-size:0.85rem; margin-top:4px; }
+        .req-type-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+        .req-type-btn { padding:12px; border:1px solid var(--border2); border-radius:10px; background:var(--bg3); color:var(--text2); font-family:var(--font); font-size:0.85rem; font-weight:600; cursor:pointer; transition:all .25s; text-align:center; }
+        .req-type-btn:hover,.req-type-btn.active { border-color:var(--teal); color:var(--teal); background:rgba(15,212,180,.08); }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="page-header">
+        <h1><i class="fas fa-file-circle-plus"></i> Create New Request</h1>
+        <p>Submit testing and analysis requests with full documentation</p>
+    </div>
+
+    <div class="form-container">
+        <div class="form-group">
+            <label><i class="fas fa-tag"></i> Request Type *</label>
+            <div class="req-type-grid" id="typeGrid">
+                <button class="req-type-btn" onclick="selectType('Microbiological',this)"><i class="fas fa-microscope"></i><br>Microbiological</button>
+                <button class="req-type-btn" onclick="selectType('Chemical',this)"><i class="fas fa-flask"></i><br>Chemical</button>
+                <button class="req-type-btn" onclick="selectType('Metrology',this)"><i class="fas fa-ruler-combined"></i><br>Metrology</button>
+            </div>
+            <input type="hidden" id="requestType">
+        </div>
+
+        <div class="row">
+            <div class="form-group">
+                <label><i class="fas fa-barcode"></i> Tracking Number *</label>
+                <input type="text" id="trackingNumber" class="form-control" placeholder="e.g., MB-2026001">
+            </div>
+            <div class="form-group">
+                <label><i class="fas fa-calendar"></i> Date *</label>
+                <input type="date" id="requestDate" class="form-control">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label><i class="fas fa-align-left"></i> Details *</label>
+            <textarea id="requestDetails" class="form-control" placeholder="Describe the request in detail..." rows="4"></textarea>
+        </div>
+
+        <div class="row">
+            <div class="form-group">
+                <label><i class="fas fa-user"></i> Requested By *</label>
+                <input type="text" id="requestedBy" class="form-control" placeholder="Requester's full name">
+            </div>
+            <div class="form-group">
+                <label><i class="fas fa-peso-sign"></i> Amount (₱) *</label>
+                <input type="number" id="amount" class="form-control" placeholder="0.00" step="0.01" min="0">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label><i class="fas fa-piggy-bank"></i> Fund Source *</label>
+            <input type="text" id="fundSource" class="form-control" placeholder="e.g., General Fund, Project Budget">
+        </div>
+
+        <div class="row">
+            <div class="form-group">
+                <label><i class="fas fa-car-side"></i> Transportation Vehicle *</label>
+                <input type="text" id="transportationVehicle" class="form-control" placeholder="e.g., Toyota Hilux — ABC 123">
+            </div>
+            <div class="form-group">
+                <label><i class="fas fa-calendar-clock"></i> Date & Time Rode *</label>
+                <div style="display:flex;gap:8px;">
+                    <input type="date" id="transportationDate" class="form-control">
+                    <input type="time" id="transportationTime" class="form-control" style="width:140px;">
+                </div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label><i class="fas fa-comment-dots"></i> Remarks</label>
+            <input type="text" id="remarks" class="form-control" placeholder="Additional notes or comments...">
+        </div>
+
+        <div class="form-group">
+            <label><i class="fas fa-paperclip"></i> Attach Documents</label>
+            <div class="file-preview" id="filePreview" onclick="selectFile()" style="cursor:pointer;">
+                <i class="fas fa-cloud-arrow-up" style="font-size:2.5rem;"></i>
+                <p style="font-weight:600; color:var(--text2);">Click to select files</p>
+                <p style="font-size:0.8rem;">PDF, DOCX, XLSX, images supported</p>
+            </div>
+            <div id="fileList"></div>
+        </div>
+
+        <div class="buttons-container">
+            <button class="btn btn-send" onclick="submitRequest()" id="submitBtn" style="max-width:200px;">
+                <i class="fas fa-circle-check"></i> Submit Request
+            </button>
+            <button class="btn btn-secondary" onclick="clearForm()" style="max-width:160px;">
+                <i class="fas fa-eraser"></i> Clear
+            </button>
+            <button class="btn btn-secondary" onclick="closeWindow()" style="max-width:140px;">
+                <i class="fas fa-times"></i> Close
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let selectedFiles = [];
+
+    function selectType(val, btn) {
+        document.querySelectorAll('.req-type-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('requestType').value = val;
+        const map = { Microbiological:'MB', Chemical:'CH', Metrology:'MT' };
+        const tn = document.getElementById('trackingNumber');
+        if (!tn.value) {
+            const num = Math.floor(Math.random()*999+1).toString().padStart(3,'0');
+            tn.value = `${map[val]}-${new Date().getFullYear()}${num}`;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('requestDate').value = today;
+        document.getElementById('transportationDate').value = today;
+        const now = new Date();
+        document.getElementById('transportationTime').value = `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+    });
+
+    async function selectFile() {
+        try {
+            const paths = await window.electronAPI.selectFile();
+            if (!paths?.length) return;
+            for (const p of paths) {
+                const name = p.split(/[\\/]/).pop();
+                const buf = await window.electronAPI.readFile(p);
+                if (!buf) continue;
+                selectedFiles.push({ path:p, name, size:buf.length, buffer:Array.from(new Uint8Array(buf)), type:name.split('.').pop().toLowerCase() });
+            }
+            updateFileList();
+        } catch(e) { alert('Error selecting file.'); }
+    }
+
+    function updateFileList() {
+        const div = document.getElementById('fileList');
+        if (!selectedFiles.length) { div.innerHTML = ''; return; }
+        div.innerHTML = `<div class="attached-files">${selectedFiles.map((f,i) => `
+            <div class="file-item-row">
+                <span><i class="fas fa-file" style="color:var(--teal);margin-right:8px;"></i>${f.name} <span style="color:var(--text3);font-size:0.78rem;">(${(f.size/1024).toFixed(1)} KB)</span></span>
+                <button class="btn-rm" onclick="removeFile(${i})"><i class="fas fa-times"></i></button>
+            </div>`).join('')}</div>`;
+        document.getElementById('filePreview').innerHTML = `<i class="fas fa-check-circle" style="font-size:2rem;color:var(--emerald);"></i><p style="color:var(--emerald);font-weight:600;">${selectedFiles.length} file(s) selected</p><p style="font-size:0.8rem;color:var(--text3);">Click to add more</p>`;
+    }
+
+    function removeFile(i) {
+        selectedFiles.splice(i, 1);
+        updateFileList();
+        if (!selectedFiles.length) {
+            document.getElementById('filePreview').innerHTML = `<i class="fas fa-cloud-arrow-up" style="font-size:2.5rem;"></i><p style="font-weight:600;color:var(--text2);">Click to select files</p><p style="font-size:0.8rem;">PDF, DOCX, XLSX, images supported</p>`;
+        }
+    }
+
+    async function submitRequest() {
+        const get = id => document.getElementById(id)?.value?.trim();
+        const type = get('requestType'), tracking = get('trackingNumber'), date = get('requestDate'),
+              details = get('requestDetails'), by = get('requestedBy'), amount = get('amount'),
+              fund = get('fundSource'), vehicle = get('transportationVehicle'),
+              tDate = get('transportationDate'), tTime = get('transportationTime');
+
+        if (!type||!tracking||!date||!details||!by||!amount||!fund||!vehicle||!tDate||!tTime) {
+            alert('Please fill in all required fields (*).');
+            return;
+        }
+        if (isNaN(amount) || parseFloat(amount) <= 0) { alert('Please enter a valid amount.'); return; }
+
+        const btn = document.getElementById('submitBtn');
+        btn.innerHTML = '<div class="loading"></div> Submitting...';
+        btn.disabled = true;
+
+        try {
+            const id = Date.now();
+            const saved = [];
+            for (const f of selectedFiles) {
+                const p = await window.electronAPI.saveAttachment({ entryId:id, fileName:f.name, buffer:f.buffer });
+                saved.push({ name:f.name, size:f.size, type:f.type, path:p });
+            }
+            await window.electronAPI.addToHistory({
+                id, type:'request', requestType:type, trackingNumber:tracking, date, requestDetails:details,
+                requestedBy:by, amount:parseFloat(amount).toFixed(2), fundSource:fund,
+                transportationVehicle:vehicle, transportationDate:tDate, transportationTime:tTime,
+                remarks:get('remarks')||'None', status:'Pending', timestamp:new Date().toISOString(), attachments:saved
+            });
+            alert(`✅ Request submitted!\n\nTracking: ${tracking}\nType: ${type}\nBy: ${by}\nAmount: ₱${parseFloat(amount).toFixed(2)}`);
+            window.electronAPI.reloadMainWindow();
+            setTimeout(() => closeWindow(), 800);
+        } catch(e) {
+            alert('Error submitting request. Please try again.');
+        } finally {
+            btn.innerHTML = '<i class="fas fa-circle-check"></i> Submit Request';
+            btn.disabled = false;
+        }
+    }
+
+    function clearForm() {
+        ['requestType','trackingNumber','requestDetails','requestedBy','amount','fundSource','transportationVehicle','remarks'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = '';
+        });
+        document.querySelectorAll('.req-type-btn').forEach(b => b.classList.remove('active'));
+        const today = new Date().toISOString().split('T')[0];
+        document.getElementById('requestDate').value = today;
+        selectedFiles = [];
+        updateFileList();
+        document.getElementById('filePreview').innerHTML = `<i class="fas fa-cloud-arrow-up" style="font-size:2.5rem;"></i><p style="font-weight:600;color:var(--text2);">Click to select files</p><p style="font-size:0.8rem;">PDF, DOCX, XLSX, images supported</p>`;
+    }
+
+    function closeWindow() { window.electronAPI.closeWindow(); }
+</script>
+</body>
+</html>

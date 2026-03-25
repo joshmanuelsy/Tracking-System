@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request History — Tracking System</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .page-header { padding:24px 32px; border-bottom:1px solid var(--border); background:linear-gradient(135deg,rgba(167,139,250,.06),rgba(56,189,248,.03)); position:relative; }
+        .page-header::after { content:''; position:absolute; bottom:0; left:32px; right:32px; height:1px; background:linear-gradient(90deg,transparent,var(--purple),transparent); opacity:.3; }
+        .page-header h1 { font-size:1.4rem; font-weight:800; color:var(--text); display:flex; align-items:center; gap:10px; }
+        .page-header h1 i { color:var(--purple); }
+        .page-header p { color:var(--text2); font-size:0.85rem; margin-top:4px; }
+        .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.8); backdrop-filter:blur(8px); z-index:1000; align-items:center; justify-content:center; padding:20px; }
+        .modal.active { display:flex; }
+        .modal-content { background:var(--bg2); border:1px solid var(--border2); border-radius:18px; max-width:680px; width:100%; max-height:88vh; overflow-y:auto; box-shadow:0 40px 80px rgba(0,0,0,.7); animation:modalIn .35s cubic-bezier(.4,0,.2,1); }
+        @keyframes modalIn { from{transform:translateY(30px) scale(.96);opacity:0} to{transform:translateY(0) scale(1);opacity:1} }
+        .edit-field { width:100%; padding:9px 12px; background:var(--bg4); border:1px solid var(--border2); border-radius:8px; color:var(--text); font-family:var(--font); font-size:0.9rem; outline:none; }
+        .edit-field:focus { border-color:var(--teal); }
+        .edit-actions { display:flex; gap:10px; margin-top:16px; }
+        .btn-save { background:linear-gradient(135deg,var(--teal),var(--sky)); color:#fff; border:none; padding:10px 22px; border-radius:10px; font-weight:700; font-family:var(--font); cursor:pointer; }
+        .btn-cancel { background:var(--bg4); color:var(--text2); border:1px solid var(--border); padding:10px 22px; border-radius:10px; font-weight:700; font-family:var(--font); cursor:pointer; }
+        .history-tools { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="page-header">
+        <h1><i class="fas fa-file-contract"></i> Request History</h1>
+        <p>All PR and RFS requests — search, filter, and manage records</p>
+    </div>
+
+    <div class="history-container">
+        <div class="history-header">
+            <div class="search-box">
+                <input type="text" id="searchInput" placeholder="Search tracking number, requester, details..." onkeyup="filterRequests()">
+            </div>
+            <div class="history-tools">
+                <button class="btn btn-secondary" onclick="refreshHistory()" style="width:auto;padding:9px 18px;font-size:0.82rem;">
+                    <i class="fas fa-rotate-right"></i> Refresh
+                </button>
+                <button class="btn btn-danger" onclick="clearHistory()" style="width:auto;padding:9px 18px;font-size:0.82rem;">
+                    <i class="fas fa-trash-alt"></i> Clear All
+                </button>
+                <button class="btn btn-secondary" onclick="closeWindow()" style="width:auto;padding:9px 18px;font-size:0.82rem;">
+                    <i class="fas fa-times"></i> Close
+                </button>
+            </div>
+        </div>
+
+        <div class="filters" id="filterBar">
+            <button class="filter-btn active" onclick="setFilter('all',this)">All</button>
+            <button class="filter-btn" onclick="setFilter('Pending',this)">Pending</button>
+            <button class="filter-btn" onclick="setFilter('Received',this)">Received</button>
+            <button class="filter-btn" onclick="setFilter('In Review',this)">In Review</button>
+        </div>
+
+        <div id="historyContent">
+            <div class="empty-history">
+                <i class="fas fa-inbox"></i>
+                <h3>No Requests Found</h3>
+                <p>Create a new request to see it here.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Details Modal -->
+    <div id="detailsModal" class="modal" onclick="closeDetailsModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2><i class="fas fa-file-lines"></i> Request Details</h2>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <button class="modal-close-btn" onclick="enterEditMode()" title="Edit"><i class="fas fa-pen"></i></button>
+                    <button class="modal-close-btn" onclick="closeDetailsModal()"><i class="fas fa-times"></i></button>
+                </div>
+            </div>
+            <div class="modal-body" id="modalBody"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let allRequests = [];
+    let selectedRequest = null;
+    let currentFilter = 'all';
+
+    async function loadRequests() {
+        try {
+            const h = await window.electronAPI.getHistory();
+            allRequests = h.filter(e => e.type === 'request');
+            displayRequests(allRequests);
+        } catch(e) { alert('Error loading history.'); }
+    }
+
+    function setFilter(f, btn) {
+        currentFilter = f;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        filterRequests();
+    }
+
+    function filterRequests() {
+        const q = document.getElementById('searchInput').value.toLowerCase();
+        let filtered = allRequests;
+        if (currentFilter !== 'all') filtered = filtered.filter(r => r.status === currentFilter);
+        if (q) filtered = filtered.filter(r =>
+            (r.trackingNumber||'').toLowerCase().includes(q) ||
+            (r.requestedBy||'').toLowerCase().includes(q) ||
+            (r.requestDetails||r.details||'').toLowerCase().includes(q) ||
+            (r.requestType||'').toLowerCase().includes(q)
+        );
+        displayRequests(filtered);
+    }
+
+    function displayRequests(reqs) {
+        const c = document.getElementById('historyContent');
+        if (!reqs.length) {
+            c.innerHTML = `<div class="empty-history"><i class="fas fa-magnifying-glass"></i><h3>No Results</h3><p>Try a different search or filter.</p></div>`;
+            return;
+        }
+        const statusClass = s => {
+            const m = { Pending:'status-pending','In Review':'status-review',Received:'status-received',Approved:'status-approved',Rejected:'status-rejected',Completed:'status-completed' };
+            return m[s] || 'status-pending';
+        };
+        c.innerHTML = `<table class="history-table">
+            <thead><tr>
+                <th>Tracking #</th><th>Type</th><th>Requested By</th>
+                <th>Date</th><th>Amount</th><th>Status</th><th>Files</th>
+            </tr></thead>
+            <tbody>${reqs.map(r => {
+                const date = r.date ? new Date(r.date).toLocaleDateString('en-PH') : new Date(r.timestamp).toLocaleDateString('en-PH');
+                const sc = statusClass(r.status||'Pending');
+                const files = (r.attachments||[]).length;
+                return `<tr onclick="showRequestDetails(${r.id})">
+                    <td style="font-family:var(--mono);color:var(--teal);font-weight:600;">${r.trackingNumber||'N/A'}</td>
+                    <td><span class="request-type ${r.requestType==='PR'?'type-pr':'type-rfs'}" style="display:inline-flex;">${r.requestType||'—'}</span></td>
+                    <td>${r.requestedBy||'—'}</td>
+                    <td style="color:var(--text2);">${date}</td>
+                    <td style="font-family:var(--mono);color:var(--emerald);">${r.amount?'₱'+parseFloat(r.amount).toLocaleString():'—'}</td>
+                    <td><span class="status-badge ${sc}">${r.status||'Pending'}</span></td>
+                    <td style="color:var(--text3);">${files?`<span style="color:var(--teal);"><i class="fas fa-paperclip"></i> ${files}</span>`:'—'}</td>
+                </tr>`;
+            }).join('')}</tbody>
+        </table>`;
+    }
+
+    function showRequestDetails(id) {
+        const req = allRequests.find(r => r.id === id);
+        if (!req) return;
+        selectedRequest = req;
+        const files = req.attachments || [];
+        let date = 'N/A';
+        try { date = new Date(req.timestamp||req.date).toLocaleDateString('en-PH',{year:'numeric',month:'long',day:'numeric'}); } catch(e){}
+        const sc = {'Pending':'status-pending','In Review':'status-review','Received':'status-received','Approved':'status-approved','Rejected':'status-rejected','Completed':'status-completed'}[req.status||'Pending'] || 'status-pending';
+
+        let html = `
+        <div class="detail-section">
+            <h3><i class="fas fa-info-circle"></i>Request Information</h3>
+            <div class="detail-row"><span class="detail-label">Tracking #</span><span class="detail-value" style="font-family:var(--mono);color:var(--teal);">${req.trackingNumber||'N/A'}</span></div>
+            <div class="detail-row"><span class="detail-label">Type</span><span class="detail-value">${req.requestType||'N/A'}</span></div>
+            <div class="detail-row"><span class="detail-label">Status</span><span class="detail-value"><span class="status-badge ${sc}">${req.status||'Pending'}</span></span></div>
+            <div class="detail-row"><span class="detail-label">Date</span><span class="detail-value">${date}</span></div>
+        </div>
+        <div class="detail-section">
+            <h3><i class="fas fa-user"></i>Requester Details</h3>
+            <div class="detail-row"><span class="detail-label">Requested By</span><span class="detail-value">${req.requestedBy||'N/A'}</span></div>
+            <div class="detail-row"><span class="detail-label">Amount</span><span class="detail-value amount-display">₱${req.amount?parseFloat(req.amount).toFixed(2):'0.00'}</span></div>
+            <div class="detail-row"><span class="detail-label">Fund Source</span><span class="detail-value">${req.fundSource||'N/A'}</span></div>
+        </div>
+        <div class="detail-section">
+            <h3><i class="fas fa-align-left"></i>Details</h3>
+            <div class="detail-value" style="background:var(--bg4);padding:12px;border-radius:8px;white-space:pre-wrap;font-size:0.88rem;">${req.requestDetails||req.details||'No details provided'}</div>
+        </div>`;
+
+        if (req.remarks && req.remarks !== 'None') html += `<div class="detail-section"><h3><i class="fas fa-comment-dots"></i>Remarks</h3><div class="detail-value">${req.remarks}</div></div>`;
+        if (req.transportationVehicle) html += `<div class="detail-section">
+            <h3><i class="fas fa-car-side"></i>Transportation</h3>
+            <div class="detail-row"><span class="detail-label">Vehicle</span><span class="detail-value">${req.transportationVehicle}</span></div>
+            <div class="detail-row"><span class="detail-label">Date Rode</span><span class="detail-value">${req.transportationDate?new Date(req.transportationDate).toLocaleString('en-PH'):'N/A'}</span></div>
+            ${req.arrivalDate?`<div class="detail-row"><span class="detail-label">Arrived</span><span class="detail-value" style="color:var(--emerald);">${req.arrivalTime?new Date(req.arrivalDate+'T'+req.arrivalTime).toLocaleString('en-PH'):new Date(req.arrivalDate).toLocaleString('en-PH')}</span></div>`:''}
+        </div>`;
+
+        if (files.length) {
+            html += `<div class="detail-section"><h3><i class="fas fa-paperclip"></i>Attachments (${files.length})</h3><div class="attachments-grid">`;
+            files.forEach((f,i) => {
+                const ext = (f.name||'').split('.').pop().toLowerCase();
+                const icon = ['jpg','jpeg','png','gif','bmp'].includes(ext)?'fa-image':'fa-file';
+                html += `<div class="attachment-item" onclick="handleFileAction(${i})"><div class="attachment-icon"><i class="fas ${icon}"></i></div><div class="attachment-name">${f.name||'File'}</div></div>`;
+            });
+            html += `</div></div>`;
+        }
+        document.getElementById('modalBody').innerHTML = html;
+        document.getElementById('detailsModal').classList.add('active');
+    }
+
+    function enterEditMode() {
+        if (!selectedRequest) return;
+        const req = selectedRequest;
+        document.getElementById('modalBody').innerHTML = `
+        <div class="detail-section">
+            <h3><i class="fas fa-pen"></i>Edit Request</h3>
+            <div class="form-group" style="margin-bottom:14px;">
+                <label style="font-size:0.75rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:6px;">Status</label>
+                <select id="edit_status" class="edit-field">
+                    <option ${req.status==='Pending'?'selected':''}>Pending</option>
+                    <option ${req.status==='In Review'?'selected':''}>In Review</option>
+                    <option ${req.status==='Received'?'selected':''}>Received</option>
+                    <option ${req.status==='Approved'?'selected':''}>Approved</option>
+                    <option ${req.status==='Rejected'?'selected':''}>Rejected</option>
+                    <option ${req.status==='Completed'?'selected':''}>Completed</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-bottom:14px;">
+                <label style="font-size:0.75rem;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.6px;display:block;margin-bottom:6px;">Details</label>
+                <textarea id="edit_details" class="edit-field" rows="5">${req.requestDetails||req.details||''}</textarea>
+            </div>
+            <div class="edit-actions">
+                <button class="btn-save" onclick="saveEdits()"><i class="fas fa-floppy-disk"></i> Save Changes</button>
+                <button class="btn-cancel" onclick="showRequestDetails(${req.id})"><i class="fas fa-times"></i> Cancel</button>
+            </div>
+        </div>`;
+    }
+
+    async function saveEdits() {
+        if (!selectedRequest) return;
+        try {
+            const updated = Object.assign({}, selectedRequest);
+            updated.status = document.getElementById('edit_status').value;
+            updated.requestDetails = document.getElementById('edit_details').value;
+            const res = await window.electronAPI.updateHistory(updated);
+            if (res) { await loadRequests(); showRequestDetails(res.id); }
+            else alert('Failed to update request.');
+        } catch(e) { alert('Error saving edits.'); }
+    }
+
+    async function handleFileAction(i) {
+        if (!selectedRequest) return;
+        const f = (selectedRequest.attachments||[])[i];
+        if (f?.path) { try { await window.electronAPI.openFile(f.path); } catch(e) { alert('Unable to open file.'); } }
+    }
+
+    function closeDetailsModal(e) {
+        if (e && e.target.id !== 'detailsModal') return;
+        document.getElementById('detailsModal').classList.remove('active');
+        selectedRequest = null;
+    }
+
+    function refreshHistory() { loadRequests(); }
+
+    async function clearHistory() {
+        if (!confirm('Clear all request history? This cannot be undone.')) return;
+        await window.electronAPI.clearHistory();
+        allRequests = [];
+        displayRequests([]);
+    }
+
+    function closeWindow() { window.electronAPI.closeWindow(); }
+
+    document.addEventListener('DOMContentLoaded', loadRequests);
+
+    if (window.electronAPI?.onHistoryUpdated) {
+        window.electronAPI.onHistoryUpdated(() => loadRequests());
+    }
+</script>
+</body>
+</html>
